@@ -1,0 +1,10 @@
+{
+  "dataset": "Grocery",
+  "users": 14681,
+  "items": 8713,
+  "splits": {
+    "train": 121892,
+    "dev": 14681,
+    "test": 14681
+  }
+}

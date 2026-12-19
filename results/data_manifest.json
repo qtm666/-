@@ -1,0 +1,44 @@
+{
+  "Grocery": {
+    "train": {
+      "path": "ReChorus-master/data/Grocery_and_Gourmet_Food/train.csv",
+      "sha256": "75847958fbcfec35dd0a20bda43432c22a5d7e5b5fe571fef0b25ff580b475f4",
+      "rows": 121892
+    },
+    "dev": {
+      "path": "ReChorus-master/data/Grocery_and_Gourmet_Food/dev.csv",
+      "sha256": "39a17a018a883991cce4404a0e9d38bc7f1fda09fb8fafabd3b3e5811fdb9c80",
+      "rows": 14681,
+      "rows_with_duplicate_candidates": 6336
+    },
+    "test": {
+      "path": "ReChorus-master/data/Grocery_and_Gourmet_Food/test.csv",
+      "sha256": "3e0ac1cf6acc4e4a96964e7334a0a2f592097197ad36f25dc6b336154f834aa4",
+      "rows": 14681,
+      "rows_with_duplicate_candidates": 6363
+    }
+  },
+  "MovieLens-1M": {
+    "train": {
+      "path": "ReChorus-master/data/MovieLens_1M/ML_1MTOPK/train.csv",
+      "sha256": "2a6509d86c50547f013f2387e41756e9f1f725496962a9f53c6e4f0b0a143935",
+      "rows": 568761
+    },
+    "dev": {
+      "path": "ReChorus-master/data/MovieLens_1M/ML_1MTOPK/dev.csv",
+      "sha256": "e5a9d54fe3f94861299808b91b292476f4d08ed5bc3e9f41feb008fd453d4312",
+      "rows": 2562,
+      "rows_with_duplicate_candidates": 0
+    },
+    "test": {
+      "path": "ReChorus-master/data/MovieLens_1M/ML_1MTOPK/test.csv",
+      "sha256": "5cddd9588794c17d10c6b8f15959454330b0cb72e5ab718c62d078f5046eabe0",
+      "rows": 2874,
+      "rows_with_duplicate_candidates": 0
+    }
+  },
+  "MovieLens_archive": {
+    "url": "https://files.grouplens.org/datasets/movielens/ml-1m.zip",
+    "sha256": "a6898adb50b9ca05aa231689da44c217cb524e7ebd39d264c56e2832f2c54e20"
+  }
+}

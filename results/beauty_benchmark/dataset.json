@@ -1,0 +1,18 @@
+{
+  "source": "https://github.com/THUwangcy/DirectAU/blob/main/dataset/Beauty/Beauty.inter",
+  "source_sha256": "dbafa8fc90c3b51a840e3d880c734554a4827974902d11f0dffdda5579cb209f",
+  "split_seed": 0,
+  "allocation": [
+    0.8,
+    0.1,
+    0.1
+  ],
+  "n_events": 198502,
+  "n_users": 22363,
+  "n_items": 12101,
+  "parts": {
+    "train": 148766,
+    "dev": 24868,
+    "test": 24868
+  }
+}

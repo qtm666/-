@@ -1,0 +1,54 @@
+{
+  "Grocery": {
+    "LightGCN": {
+      "config_id": "lightgcn",
+      "scorer": "dot+cooc0.25",
+      "dev_dot": 0.34165391338552326,
+      "dev_selected": 0.36794876877449006
+    },
+    "DirectAU": {
+      "config_id": "directau-03",
+      "scorer": "dot+pop0.40",
+      "dev_dot": 0.3488233595154922,
+      "dev_selected": 0.3823284513438741
+    },
+    "nCLG": {
+      "config_id": "nclg-005",
+      "scorer": "dot+cooc0.75",
+      "dev_dot": 0.283508484307685,
+      "dev_selected": 0.3272815045662521
+    },
+    "HybridCF": {
+      "config_id": "hybrid-002",
+      "scorer": "dot+cooc0.25",
+      "dev_dot": 0.34642142864494974,
+      "dev_selected": 0.36078513780411736
+    }
+  },
+  "MovieLens-1M": {
+    "LightGCN": {
+      "config_id": "lightgcn",
+      "scorer": "dot+cooc0.25",
+      "dev_dot": 0.32684593097953973,
+      "dev_selected": 0.328487279852533
+    },
+    "DirectAU": {
+      "config_id": "directau-03",
+      "scorer": "cos+cooc0.75",
+      "dev_dot": 0.2060843985263254,
+      "dev_selected": 0.29693492531139265
+    },
+    "nCLG": {
+      "config_id": "nclg-010",
+      "scorer": "cos+cooc0.75",
+      "dev_dot": 0.2833112359996711,
+      "dev_selected": 0.3087594699166973
+    },
+    "HybridCF": {
+      "config_id": "hybrid-002",
+      "scorer": "dot",
+      "dev_dot": 0.3238877766381702,
+      "dev_selected": 0.3238877766381702
+    }
+  }
+}
