@@ -1,5 +1,7 @@
 """Check all locked results and package the updated assignment artifacts."""
 from math import isclose
+from collections import defaultdict
+from csv import DictReader
 from pathlib import Path
 from statistics import mean, stdev
 from zipfile import ZIP_DEFLATED, ZipFile
@@ -112,13 +114,57 @@ def verify_beauty():
     assert all(0 <= value <= 1 for value in result['test'].values())
 
 
+def verify_adaptive():
+    base = RESULTS / 'adaptive_fusion'
+    if not base.is_dir():
+        return
+    methods = ('nCLG', 'Weighted EASE', 'Fixed fusion', 'Adaptive fusion')
+    cohorts = ('all', 'short', 'long')
+    summary = read(base / 'summary.json')
+    dataset_names = ('Grocery', 'MovieLens-1M', 'Beauty')
+    keys = {(d, m, c) for d in dataset_names for m in methods for c in cohorts}
+    totals = {(r['dataset'], r['method'], r['group']): r for r in summary}
+    assert len(summary) == len(keys) and totals.keys() == keys
+    runs = defaultdict(list)
+    with (base / 'test_by_seed.csv').open(encoding='utf-8-sig', newline='') as stream:
+        for row in DictReader(stream):
+            runs[row['dataset'], row['method'], row['group']].append(row)
+    assert runs.keys() == keys
+    for key, rows in runs.items():
+        assert tuple(int(row['seed']) for row in rows) == SEEDS
+        assert all(int(row['users']) == totals[key]['users'] for row in rows)
+        for metric in (name for name in rows[0] if '@' in name):
+            check_group(totals[key], [{metric: float(row[metric])} for row in rows], metric, metric)
+    for name in dataset_names:
+        choice = read(base / name / 'selection.json')
+        counts = choice['validation_users']
+        curves = choice['validation']
+        fractions = ('0.25', '0.5', '0.75', '0.9')
+        fixed = str(choice['global_weight'])
+        total = lambda w: sum(counts[g] * curves[g][w]['NDCG@10'] for g in cohorts[1:])
+        assert choice['validation_seed'] == SEEDS[0] and 'test' not in choice
+        assert isclose(total(fixed), max(map(total, fractions)))
+        for group in cohorts[1:]:
+            weight = str(choice['adaptive_weights'][group])
+            assert isclose(curves[group][weight]['NDCG@10'], max(curves[group][w]['NDCG@10'] for w in fractions))
+        for method in methods:
+            all_users = totals[name, method, 'all']
+            groups = [totals[name, method, g] for g in cohorts[1:]]
+            assert sum(g['users'] for g in groups) == all_users['users']
+            for metric in (key for key in all_users if key.endswith('_mean')):
+                assert isclose(all_users[metric], sum(g['users'] * g[metric] for g in groups) / all_users['users'])
+    beauty = read(RESULTS / 'beauty_weighted' / 'summary.json')
+    assert isclose(totals['Beauty', 'Fixed fusion', 'all']['NDCG@10_mean'],
+                   beauty['fusion']['NDCG@10_mean'], abs_tol=1e-7)
+
+
 def pack(report, submission):
     assert report.is_file(), report
     source_zip = ROOT / '复现代码-改进版.zip'
     fixed = ['.gitignore', 'README.md', 'requirements-experiment.txt', 'prepare_movielens.py',
              'run_experiments.py', 'make_figures.py', 'make_report.py', 'run_extension.py',
              'prepare_beauty.py', 'run_beauty_benchmark.py', 'run_beauty_linear.py', 'run_beauty_walk.py',
-             'extension_report.py', 'verify_extension.py']
+             'extension_report.py', 'verify_extension.py', 'run_adaptive_fusion.py', 'make_paper_report.py']
     framework = ROOT / 'ReChorus-master'
     with ZipFile(source_zip, 'w', compression=ZIP_DEFLATED) as archive:
         for name in fixed:
@@ -136,6 +182,9 @@ def pack(report, submission):
                      RESULTS / 'beauty_benchmark' / 'test_summary.csv', RESULTS / 'beauty_linear' / 'summary.json',
                      RESULTS / 'beauty_walk' / 'summary.json', RESULTS / 'beauty_weighted' / 'summary.json'):
             archive.write(path, path.relative_to(ROOT).as_posix())
+        adaptive = RESULTS / 'adaptive_fusion' / 'test_summary.csv'
+        if adaptive.is_file():
+            archive.write(adaptive, adaptive.relative_to(ROOT).as_posix())
     with ZipFile(source_zip) as archive:
         assert archive.testzip() is None
         assert all(Path(name).suffix not in {'.dat', '.inter', '.pt', '.pth', '.pkl'}
@@ -144,7 +193,7 @@ def pack(report, submission):
         assert archive.testzip() is None
         assert archive.read(report.name) == report.read_bytes()
         assert archive.read(source_zip.name) == source_zip.read_bytes()
-    print('Verified validation-only selection, 42 seed-level model and fusion tests, and both archives.')
+    print('Verified validation-only selection, test score aggregation, and both archives.')
 
 
 if __name__ == '__main__':
@@ -155,4 +204,5 @@ if __name__ == '__main__':
     args = parser.parse_args()
     verify_course()
     verify_beauty()
+    verify_adaptive()
     pack(args.report, args.submission)

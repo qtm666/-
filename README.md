@@ -47,6 +47,17 @@ Beauty 为补充数据。请从 [DirectAU 的公开仓库](https://github.com/TH
 
 `results/beauty_walk` 保存带流行度惩罚与邻域截断的三步图游走。[三步游走来源](https://recsys.acm.org/recsys15/session-4b/)。`results/beauty_weighted` 比较按用户活跃度加权的 EASE 及其与纯 nCLG 的融合。两者在同一 Beauty 验证集选配置，锁定后用同一全物品指标做测试。上述复跑命令使用新的结果目录，保护交付时的实测记录。`make_report.py --extended` 从交付目录生成报告。
 
+### 按用户历史长度融合
+
+`run_adaptive_fusion.py` 读取前序实验训练好的 nCLG 检查点，在 Grocery、MovieLens-1M 和 Beauty 上比较纯 nCLG、加权 EASE、全局固定权重和按训练历史分组的权重。两种融合使用同一批检查点和相同的线性分数。权重仅由全物品验证集选择。结果目录含每组人数、验证锁定记录、逐种子测试结果和汇总。图表中的差值以固定融合为参照。
+
+```powershell
+python run_adaptive_fusion.py --course-checkpoints results/extension_rerun --beauty-checkpoints results/beauty_benchmark_rerun --linear-selection results/beauty_weighted_rerun/selected_configs.json --output results/adaptive_fusion_rerun
+python make_figures.py --adaptive
+```
+
+`make_figures.py --adaptive` 读取交付目录中的实测结果。复现运行需要先重新训练检查点，或使用已有本地检查点。公开代码包包含生成报告的 `make_paper_report.py`，该脚本接受组号、组员、仓库和输出位置参数。
+
 ## 实验口径
 
 - 隐式反馈 Top-K，验证集和测试集每条交互使用 1 个正物品和固定的 99 个未交互候选位置。所有模型使用同一份候选文件。保留 Grocery 的官方列表及其中原有重复项。MovieLens-1M 按 ReChorus notebook 的评分阈值、5-core 和时间边界规则生成，候选按种子 1 和 2 无放回采样。

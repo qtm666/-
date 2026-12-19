@@ -81,7 +81,7 @@ def link(paragraph, label, url):
     paragraph._p.append(element)
 
 
-def table(doc, caption, headings, rows, widths, labels=1):
+def table(doc, caption, headings, rows, widths, labels=1, groups=(), emphasis=None):
     cap = doc.add_paragraph(caption, 'Caption')
     cap.paragraph_format.space_before = Pt(4)
     cap.paragraph_format.keep_with_next = True
@@ -112,10 +112,34 @@ def table(doc, caption, headings, rows, widths, labels=1):
             r = p.add_run(str(value))
             r.font.size = Pt(10)
             r.bold = row_index == 0
+            if emphasis and row_index:
+                mark = emphasis.get((row_index - 1, col))
+                r.bold = mark == 'best'
+                r.underline = mark == 'second'
             if row_index == 0 or row_index % 2 == 0:
                 fill = OxmlElement('w:shd')
                 fill.set(qn('w:fill'), 'E7EDF3' if row_index == 0 else 'F7F9FB')
                 cell._tc.get_or_add_tcPr().append(fill)
+    if groups:
+        row = result.add_row()
+        for col, width in zip(row.cells, widths):
+            col.width = Cm(width)
+        row._tr.get_or_add_trPr().append(OxmlElement('w:tblHeader'))
+        index = 0
+        for title, span in groups:
+            cell = row.cells[index]
+            if span > 1:
+                cell = cell.merge(row.cells[index + span - 1])
+            paragraph = cell.paragraphs[0]
+            paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            paragraph.paragraph_format.keep_with_next = True
+            paragraph.paragraph_format.space_after = Pt(2)
+            paragraph.paragraph_format.space_before = Pt(2)
+            run = paragraph.add_run(title)
+            run.bold = True
+            run.font.size = Pt(10)
+            index += span
+        result.rows[0]._tr.addprevious(row._tr)
 
 
 def add_figure(doc, filename, caption, description):

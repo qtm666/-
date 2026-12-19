@@ -10,6 +10,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from extension_report import COURSE, DATASETS, FAMILIES, load_extensions
+from extension_report import read
 
 ROOT = Path(__file__).resolve().parent
 COLORS = {'LightGCN': '#40536b', 'DirectAU': '#008779', 'nCLG': '#b84832', 'HybridCF': '#8468a5'}
@@ -140,10 +141,44 @@ def beauty_rankings(beauty, linear, weighted):
     save(fig, 'beauty_fusion_comparison.png')
 
 
+def adaptive_rankings():
+    folder = ROOT / 'results' / 'adaptive_fusion'
+    results = read(folder / 'summary.json')
+    indexed = {(r['dataset'], r['method'], r['group']): r for r in results}
+    labels = ('Grocery', 'MovieLens-1M', 'Beauty')
+    fig, axes = plt.subplots(1, 3, figsize=(7.05, 2.75), sharey=True, layout='constrained')
+    for ax, dataset in zip(axes, labels):
+        config = read(folder / dataset / 'selection.json')
+        groups = ('short', 'long')
+        fixed = [indexed[dataset, 'Fixed fusion', g] for g in groups]
+        adaptive = [indexed[dataset, 'Adaptive fusion', g] for g in groups]
+        delta = [1000 * (a['NDCG@10_mean'] - f['NDCG@10_mean']) for a, f in zip(adaptive, fixed)]
+        bars = ax.bar(groups, delta, width=.55, color=['#365c78', '#a2563c'])
+        ax.axhline(0, color='#424c53', linewidth=.8)
+        for bar, change in zip(bars, delta):
+            label = f'{change:+.2f}' if change else '0.00'
+            ax.annotate(label, (bar.get_x() + bar.get_width() / 2, change),
+                        xytext=(0, 4 if change >= 0 else -4), textcoords='offset points',
+                        va='bottom' if change >= 0 else 'top', ha='center', fontsize=9)
+        ax.set_xticks(range(2), [f'{op} {config["cutoff"]}\n(n={row["users"]:,})'
+                                 for op, row in zip(('≤', '>'), fixed)])
+        ax.set_title(dataset, loc='left', fontsize=10)
+        clean_axis(ax)
+    # One shared y scale makes the small shifts directly comparable across panels.
+    lo, hi = axes[0].get_ylim()
+    axes[0].set_ylim(min(lo, -1.55), max(hi, 10))
+    axes[0].set_ylabel('Δ NDCG@10  (× 1,000)', fontsize=9)
+    save(fig, 'adaptive_fusion_by_history.png')
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--extended', action='store_true', help='Draw the follow-up experiment figures.')
-    if parser.parse_args().extended:
+    parser.add_argument('--adaptive', action='store_true', help='Draw the history-group fusion comparison.')
+    args = parser.parse_args()
+    if args.adaptive:
+        adaptive_rankings()
+    elif args.extended:
         main_results, beauty, linear, _, weighted = load_extensions()
         weight_search()
         course_rankings(main_results)
