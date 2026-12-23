@@ -1,4 +1,4 @@
-"""Train ReChorus models and save the experiment metrics, logs and spectra."""
+"""初轮对照与紧致性消融，计算排序指标和表示谱。"""
 import argparse
 import copy
 import csv
@@ -9,8 +9,7 @@ from pathlib import Path
 import sys
 import time
 
-# Optional for a CUDA conda environment that gets its scientific packages from
-# a separate compatible conda prefix. A normal single environment needs no flag.
+# 可选的本地依赖路径。常规单环境无需设置。
 import torch
 
 if os.environ.get('RECHORUS_DEPS_PREFIX'):
@@ -21,8 +20,9 @@ if os.environ.get('RECHORUS_DEPS_PREFIX'):
 import numpy as np
 import torch.nn.functional as F
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 FRAMEWORK = ROOT / 'ReChorus-master'
+DATA_ROOT = Path(os.environ.get('RECHORUS_DATA', FRAMEWORK / 'data'))
 sys.path.insert(0, str(FRAMEWORK / 'src'))
 
 from helpers.BaseReader import BaseReader
@@ -43,7 +43,7 @@ def encode_all(model):
 
 
 class StudyRunner(BaseRunner):
-    """Retains ReChorus evaluation, model interfaces and best-checkpoint loop."""
+    """继承 ReChorus 的训练和模型选择逻辑，批量处理交互记录。"""
 
     def __init__(self, args):
         super().__init__(args)
@@ -72,7 +72,7 @@ class StudyRunner(BaseRunner):
             user_ids, positives = users[indices], items[indices]
             item_ids = positives[:, None]
             if self.train_mask is not None:
-                # Same uniform one-negative policy as GeneralModel.Dataset, batched on device.
+                # 沿用框架的均匀抽样。跳过训练中出现的正例，只给排序损失配负例。
                 negatives = torch.randint(1, model.item_num, (len(positives), model.num_neg), device=model.device)
                 bad = self.train_mask[user_ids[:, None], negatives]
                 while bad.any():
@@ -80,7 +80,7 @@ class StudyRunner(BaseRunner):
                     bad = self.train_mask[user_ids[:, None], negatives]
                 item_ids = torch.cat((item_ids, negatives), dim=1)
             elif len(indices) == 1 and isinstance(model, DirectAU):
-                continue  # Pairwise uniformity requires two rows.
+                continue  # 均匀性需要至少一对样本。
 
             model.optimizer.zero_grad(set_to_none=True)
             output = model({'user_id': user_ids, 'item_id': item_ids, 'batch_size': len(indices), 'phase': 'train'})
@@ -134,6 +134,7 @@ def spectrum(model, corpus):
         values -= values.mean(axis=0)
         covariance = values.T @ values / len(values)
         eigenvalues = np.maximum(np.linalg.eigvalsh(covariance)[::-1], 0)
+        # 有效秩只用方差占比。另保留原始特征值，便于核对方差总量。
         p = eigenvalues[eigenvalues > 0] / eigenvalues.sum()
         result[kind] = {'effective_rank': float(np.exp(-(p * np.log(p)).sum())),
                         'eigenvalues': eigenvalues.tolist()}
@@ -176,7 +177,7 @@ def run_config(settings, corpus, dataset_name, model_name, seed):
         runner.train(splits)
         elapsed = time.perf_counter() - started
         history = copy.deepcopy(runner.history)
-        # ReChorus saves the latest checkpoint in the event of a validation tie.
+        # 验证分数并列时，框架保留较晚一轮。
         best = max(history, key=lambda row: (row['dev_NDCG@10'], row['epoch']))
         result = {'dataset': dataset_name, 'model': model_name, 'seed': seed, 'epochs': len(history),
                   'best_epoch': best['epoch'], 'seconds': elapsed,
@@ -235,14 +236,14 @@ def main():
     parser.add_argument('--eps2', type=float, default=0.1)
     parser.add_argument('--clusters', type=int, default=50)
     parser.add_argument('--device', default='cuda' if torch.cuda.is_available() else 'cpu')
-    parser.add_argument('--output', type=Path, default=ROOT / 'results')
+    parser.add_argument('--output', type=Path, default=ROOT / 'runs' / 'manual')
     parser.add_argument('--rerun', action='store_true')
     settings = parser.parse_args()
     settings.output = settings.output.resolve()
     torch.set_num_threads(min(torch.get_num_threads(), 4))
     logging.basicConfig(level=logging.INFO, format='%(asctime)s %(message)s', datefmt='%H:%M:%S')
     for name in settings.datasets:
-        corpus = BaseReader(argparse.Namespace(dataset=DATASETS[name], path=str(FRAMEWORK / 'data'), sep='\t'))
+        corpus = BaseReader(argparse.Namespace(dataset=DATASETS[name], path=str(DATA_ROOT), sep='\t'))
         settings.output.mkdir(parents=True, exist_ok=True)
         data_info = {'dataset': name, 'users': int(corpus.n_users - 1), 'items': int(corpus.n_items - 1),
                      'splits': {key: len(value) for key, value in corpus.data_df.items()}}

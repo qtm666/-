@@ -1,4 +1,4 @@
-"""Compare fixed and user-history-dependent fusion of frozen nCLG and weighted EASE."""
+"""固定图模型与线性模型，比较统一权重和按历史长度选权重。"""
 import argparse
 from collections import defaultdict
 from pathlib import Path
@@ -11,7 +11,7 @@ from run_extension import (Data, FINAL_SEEDS, ROOT, build_model, catalog_metrics
                            dump, encode_all, load, np, torch, write_csv, zscore)
 
 
-RESULTS = ROOT / 'results'
+RESULTS = ROOT / 'runs' / 'manual'
 DATASETS = ('Grocery', 'MovieLens-1M', 'Beauty')
 GROUPS = ('short', 'long')
 METRIC = 'NDCG@10'
@@ -32,7 +32,7 @@ def embeddings(data, checkpoint_root, config, seed):
 
 @torch.no_grad()
 def score(catalog, phase, vectors, weights, degree, cutoff, fractions):
-    """Evaluate each fraction in each group. Group means recover the overall mean."""
+    """每组单独统计指标，合并时按用户数加权。"""
     data = catalog.data
     sums = {(group, fraction): defaultdict(float)
             for group, options in fractions.items() for fraction in options}
@@ -72,7 +72,7 @@ def combined(counts, metrics):
 
 def select(counts, curves):
     fractions = MIX[1:-1]
-    # Ties stay at the global proportion, so a tied cohort does not introduce an extra parameter.
+    # 验证集并列时，优先沿用全体用户的权重。
     fixed = max(fractions, key=lambda w: (combined(counts, {g: curves[g][w] for g in GROUPS})[METRIC],
                                           -abs(w - 0.5)))
     adaptive = {g: max(fractions, key=lambda w: (curves[g][w][METRIC], -abs(w - fixed))) for g in GROUPS}

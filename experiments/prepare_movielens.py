@@ -1,4 +1,4 @@
-"""Prepare MovieLens-1M for ReChorus Top-K recommendation."""
+"""按 ReChorus 的 Top-K 规则处理 MovieLens-1M。"""
 import argparse
 from pathlib import Path
 from zipfile import ZipFile
@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / 'ReChorus-master' / 'data' / 'MovieLens_1M' / 'ML_1MTOPK'
 
 
@@ -26,7 +26,7 @@ def prepare(archive, output):
             break
         events = kept
 
-    # Use the notebook's 80%/90% boundaries on elapsed calendar days.
+    # 按总时间跨度切分。80% 和 90% 是日期边界，不是样本分位数。
     local_day = pd.to_datetime(events.time, unit='s', utc=True).dt.tz_convert('Asia/Hong_Kong').dt.normalize()
     day = (local_day - local_day.min()).dt.days
     train = events[day <= int(day.max() * .8)].copy()
@@ -41,7 +41,7 @@ def prepare(archive, output):
         frame = frame.dropna().astype('int64').sort_values(['user_id', 'time', 'item_id'])
         splits[name] = frame
 
-    # Draw fixed 99 distinct unobserved candidates per held-out interaction.
+    # 每条留出记录固定抽取 99 个未交互物品，不重复抽取。
     seen = pd.concat(splits.values()).groupby('user_id').item_id.agg(set)
     catalog = np.arange(1, 1 + len(mapping['item_id']))
     for name, seed in [('dev', 1), ('test', 2)]:

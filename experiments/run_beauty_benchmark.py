@@ -1,4 +1,4 @@
-"""Paper-style full-catalog experiment on a reconstructed Beauty split."""
+"""在重建的 Beauty 划分上按全物品排名选模型。"""
 from collections import defaultdict
 import argparse
 import logging
@@ -11,7 +11,7 @@ from run_extension import (Data, FINAL_SEEDS, FAMILIES, TrialRunner, build_model
 import torch.nn.functional as F
 
 
-OUT = ext.ROOT / 'results' / 'beauty_benchmark'
+OUT = ext.ROOT / 'runs' / 'manual' / 'beauty_benchmark'
 CONFIGS = ('lightgcn', 'directau-03', 'nclg-001', 'nclg-005', 'nclg-010', 'hybrid-002')
 SCORERS = ('dot', 'cosine', 'dot+cooc0.25', 'dot+cooc0.75', 'cos+cooc0.25', 'cos+cooc0.75')
 BATCH = 512

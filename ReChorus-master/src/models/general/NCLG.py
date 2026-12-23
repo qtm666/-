@@ -1,4 +1,4 @@
-"""ReChorus implementation of the graph-membership variant in Chen et al., WSDM 2024."""
+"""Chen 等人（WSDM 2024）第 4.3 节的 nCLG，用训练图中的共同邻居分簇。"""
 import numpy as np
 import scipy.sparse as sp
 import torch
@@ -8,7 +8,7 @@ from models.general.LightGCN import LightGCN
 
 
 def coding_rate(gram, mass, dimension, eps2):
-    """Half log-det of the regularized d by d Gram matrix (paper Eq. 5/6)."""
+    """原文式（5）、（6）。Cholesky 分解后，对角元对数之和就是对数行列式的一半。"""
     eye = torch.eye(dimension, dtype=gram.dtype, device=gram.device)
     scale = dimension / (mass * eps2)
     chol = torch.linalg.cholesky_ex(eye + scale[..., None, None] * gram)[0]
@@ -16,15 +16,15 @@ def coding_rate(gram, mass, dimension, eps2):
 
 
 def compactness(embeddings, membership, eps2):
-    """Within-cluster coding rate minus global coding rate, for unit vectors."""
+    """簇内平均编码率减整体编码率。输入为单位向量，每行一个节点。"""
     count, dimension = embeddings.shape
     mass = membership.sum(dim=0)
     global_rate = coding_rate(embeddings.T @ embeddings, embeddings.new_tensor(count), dimension, eps2)
-    # Each selected center is a member of its own cluster, so its mass is positive.
+    # 每个中心都属于自己的簇，簇权重不会为零。
     weighted = embeddings.unsqueeze(0) * membership.T.sqrt().unsqueeze(-1)
     cluster_grams = weighted.transpose(-2, -1) @ weighted
     cluster_rates = coding_rate(cluster_grams, mass, dimension, eps2)
-    # Uncovered points form singleton clusters. Their Gram matrices have rank one.
+    # 本批没被中心覆盖的节点各自成簇，单点的编码率可直接计算。
     uncovered = (membership.sum(dim=1) == 0).sum()
     singleton_rate = 0.5 * torch.log1p(embeddings.new_tensor(dimension / eps2))
     local_rate = (mass @ cluster_rates + uncovered * singleton_rate) / count
@@ -47,10 +47,10 @@ def threshold_graphs(corpus, eta):
 
 
 def sample_membership(ids, graph, n_clusters):
-    # The sampled centers are drawn from distinct nodes present in this mini-batch.
+    # 从本批不同节点中抽取中心，避免活跃用户重复成为中心。
     centers = ids[torch.randperm(len(ids), device=ids.device)[:n_clusters]]
     membership = graph[ids[:, None], centers].float()
-    # Overlapping neighborhoods are soft memberships with total weight one.
+    # 同时属于两个簇时，两边各占一半，避免同一个节点被重复计数。
     return membership / membership.sum(dim=1, keepdim=True).clamp_min(1)
 
 
@@ -78,6 +78,7 @@ class NCLG(LightGCN):
 
     def positive_objective(self, users, items, all_users, all_items):
         user_rows, item_rows = all_users[users], all_items[items]
+        # 对齐按交互对求均值，编码率按去重后的用户和物品分别计算。
         align = (F.normalize(user_rows) - F.normalize(item_rows)).square().sum(-1).mean()
         total = align
         if self.alpha:

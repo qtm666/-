@@ -9,5 +9,9 @@ ReChorus-master/data/**/train.csv
 ReChorus-master/data/**/dev.csv
 ReChorus-master/data/**/test.csv
 ReChorus-master/data/**/item_meta.csv
-results/runs/
+/runs/
 ~$*
+
+/raw/
+*.inter
+*.pth

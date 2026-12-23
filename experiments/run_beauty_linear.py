@@ -1,4 +1,4 @@
-"""Compare EASE and a frozen HybridCF–EASE score fusion on Beauty."""
+"""Beauty 上的 EASE、活跃度加权和分数融合。"""
 import argparse
 from collections import defaultdict
 from pathlib import Path
@@ -10,7 +10,7 @@ from run_extension import (Data, FINAL_SEEDS, build_model, catalog_metrics, csr_
                            dump, load, np, torch, zscore)
 
 
-OUT = ext.ROOT / 'results' / 'beauty_linear'
+OUT = ext.ROOT / 'runs' / 'manual' / 'beauty_linear'
 REGULARIZATION = (20.0, 80.0, 200.0)
 MIX = (0.0, 0.25, 0.50, 0.75, 0.90, 1.0)
 WEIGHTED_OUT = OUT.parent / 'beauty_weighted'
@@ -21,6 +21,7 @@ USER_EXPONENTS = (-0.5, 0.5, 1.0)
 def ease_weights(data, penalty, user_exponent=0.0):
     train = data.ratings[:, 1:]
     weighted = train
+    # 只在拟合物品关联时给训练行加权。实际推荐仍用用户原始历史。
     if user_exponent:
         degree = np.asarray(train.sum(axis=1)).ravel().clip(min=1)
         weight = (degree / np.median(degree)) ** -user_exponent

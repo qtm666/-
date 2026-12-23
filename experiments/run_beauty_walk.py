@@ -1,4 +1,4 @@
-"""Validate and evaluate a three-step random walk with a popularity penalty."""
+"""以三步随机游走作补充对照。"""
 import argparse
 from collections import defaultdict
 from pathlib import Path
@@ -8,7 +8,7 @@ from run_extension import Data, ROOT, catalog_metrics, dump, load, np, torch
 import scipy.sparse as sp
 
 
-OUT = ROOT / 'results' / 'beauty_walk'
+OUT = ROOT / 'runs' / 'manual' / 'beauty_walk'
 PENALTIES = (0.0, 0.25, 0.50, 0.75, 1.0)
 NEIGHBORS = (100, 300)
 

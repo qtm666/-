@@ -1,15 +1,13 @@
-"""Check all locked results and package the updated assignment artifacts."""
+"""从逐次运行记录独立核对选参和汇总，仅需标准库。"""
 from math import isclose
 from collections import defaultdict
 from csv import DictReader
 from pathlib import Path
 from statistics import mean, stdev
-from zipfile import ZIP_DEFLATED, ZipFile
+import argparse
 import json
 
 
-ROOT = Path(__file__).resolve().parent
-RESULTS = ROOT / 'results'
 SEEDS = (17, 29, 43)
 FAMILIES = ('LightGCN', 'DirectAU', 'nCLG', 'HybridCF')
 COURSE_GROUPS = {'LightGCN': ['lightgcn'], 'DirectAU': ['directau-03', 'directau-10'],
@@ -27,8 +25,8 @@ def check_group(summary, results, metric, key):
     assert isclose(summary[key + '_sd'], stdev(values), abs_tol=1e-10)
 
 
-def verify_course():
-    base = RESULTS / 'extension'
+def verify_course(root):
+    base = root / 'extension'
     locked = read(base / 'selected_configs.json')
     rows = {(r['dataset'], r['family'], r['track']): r for r in read(base / 'summary.json')}
     assert len(rows) == 16
@@ -56,8 +54,8 @@ def verify_course():
                         check_group(summary, group, metric, protocol + '_' + metric)
 
 
-def verify_beauty():
-    base = RESULTS / 'beauty_benchmark'
+def verify_beauty(root):
+    base = root / 'beauty_benchmark'
     raw = read(base / 'dataset.json')
     assert (raw['n_events'], raw['n_users'], raw['n_items']) == (198502, 22363, 12101)
     assert sum(raw['parts'].values()) == raw['n_events'] and raw['split_seed'] == 0
@@ -79,7 +77,7 @@ def verify_beauty():
             group = [row['test'][scorer] for row in result]
             for metric in group[0]:
                 check_group(summary[family, track], group, metric, metric)
-    linear = RESULTS / 'beauty_linear'
+    linear = root / 'beauty_linear'
     result = read(linear / 'summary.json')
     choice = read(linear / 'selected_configs.json')
     pair = str(choice['fusion_reg']), str(choice['fusion_linear_weight'])
@@ -89,7 +87,7 @@ def verify_beauty():
     assert [r['seed'] for r in result['fusion_runs']] == list(SEEDS)
     for metric in result['ease']:
         check_group(result['fusion'], result['fusion_runs'], metric, metric)
-    weighted = RESULTS / 'beauty_weighted'
+    weighted = root / 'beauty_weighted'
     choice = read(weighted / 'selected_configs.json')
     result = read(weighted / 'summary.json')
     assert result['user_exponent'] == choice['user_exponent']
@@ -106,7 +104,7 @@ def verify_beauty():
     assert [r['seed'] for r in result['fusion_runs']] == list(SEEDS)
     for metric in result['test']:
         check_group(result['fusion'], result['fusion_runs'], metric, metric)
-    walk = RESULTS / 'beauty_walk'
+    walk = root / 'beauty_walk'
     choice = read(walk / 'selected_configs.json')
     result = read(walk / 'summary.json')
     assert choice['selected'] == max(choice['trials'], key=lambda trial: trial['metrics']['NDCG@10'])
@@ -114,10 +112,8 @@ def verify_beauty():
     assert all(0 <= value <= 1 for value in result['test'].values())
 
 
-def verify_adaptive():
-    base = RESULTS / 'adaptive_fusion'
-    if not base.is_dir():
-        return
+def verify_adaptive(root):
+    base = root / 'adaptive_fusion'
     methods = ('nCLG', 'Weighted EASE', 'Fixed fusion', 'Adaptive fusion')
     cohorts = ('all', 'short', 'long')
     summary = read(base / 'summary.json')
@@ -153,56 +149,96 @@ def verify_adaptive():
             assert sum(g['users'] for g in groups) == all_users['users']
             for metric in (key for key in all_users if key.endswith('_mean')):
                 assert isclose(all_users[metric], sum(g['users'] * g[metric] for g in groups) / all_users['users'])
-    beauty = read(RESULTS / 'beauty_weighted' / 'summary.json')
-    assert isclose(totals['Beauty', 'Fixed fusion', 'all']['NDCG@10_mean'],
-                   beauty['fusion']['NDCG@10_mean'], abs_tol=1e-7)
+    beauty = read(root / 'beauty_weighted' / 'summary.json')
+    fixed_weight = read(base / 'Beauty' / 'selection.json')['global_weight']
+    if fixed_weight == beauty['linear_weight']:
+        assert isclose(totals['Beauty', 'Fixed fusion', 'all']['NDCG@10_mean'],
+                       beauty['fusion']['NDCG@10_mean'], abs_tol=1e-7)
 
 
-def pack(report, submission):
-    assert report.is_file(), report
-    source_zip = ROOT / '复现代码-改进版.zip'
-    fixed = ['.gitignore', 'README.md', 'requirements-experiment.txt', 'prepare_movielens.py',
-             'run_experiments.py', 'make_figures.py', 'make_report.py', 'run_extension.py',
-             'prepare_beauty.py', 'run_beauty_benchmark.py', 'run_beauty_linear.py', 'run_beauty_walk.py',
-             'extension_report.py', 'verify_extension.py', 'run_adaptive_fusion.py', 'make_paper_report.py']
-    framework = ROOT / 'ReChorus-master'
-    with ZipFile(source_zip, 'w', compression=ZIP_DEFLATED) as archive:
-        for name in fixed:
-            archive.write(ROOT / name, name)
-        for path in sorted(framework.rglob('*')):
-            if (path.is_file() and path.suffix not in {'.pyc', '.csv', '.pkl', '.zip', '.dat', '.inter', '.pt', '.pth'}
-                    and '__pycache__' not in path.parts):
-                archive.write(path, path.relative_to(ROOT).as_posix())
-        for path in sorted(RESULTS.rglob('*')):
-            if path.is_file() and path.suffix in {'.csv', '.json', '.png'}:
-                archive.write(path, path.relative_to(ROOT).as_posix())
-    with ZipFile(submission, 'w', compression=ZIP_DEFLATED) as archive:
-        archive.write(report, report.name)
-        for path in (source_zip, RESULTS / 'extension' / 'test_summary.csv',
-                     RESULTS / 'beauty_benchmark' / 'test_summary.csv', RESULTS / 'beauty_linear' / 'summary.json',
-                     RESULTS / 'beauty_walk' / 'summary.json', RESULTS / 'beauty_weighted' / 'summary.json'):
-            archive.write(path, path.relative_to(ROOT).as_posix())
-        adaptive = RESULTS / 'adaptive_fusion' / 'test_summary.csv'
-        if adaptive.is_file():
-            archive.write(adaptive, adaptive.relative_to(ROOT).as_posix())
-    with ZipFile(source_zip) as archive:
-        assert archive.testzip() is None
-        assert all(Path(name).suffix not in {'.dat', '.inter', '.pt', '.pth', '.pkl'}
-                   and ('/data/' not in name or not name.endswith('.csv')) for name in archive.namelist())
-    with ZipFile(submission) as archive:
-        assert archive.testzip() is None
-        assert archive.read(report.name) == report.read_bytes()
-        assert archive.read(source_zip.name) == source_zip.read_bytes()
-    print('Verified validation-only selection, test score aggregation, and both archives.')
+
+def csv_rows(path):
+    with path.open(encoding='utf-8-sig', newline='') as stream:
+        return list(DictReader(stream))
+
+
+def verify_initial(root, smoke):
+    datasets = ['Grocery'] if smoke else ['Grocery', 'MovieLens-1M']
+    seeds = (17,) if smoke else SEEDS
+    models = ('nCLG', 'Alignment-only', 'DirectAU', 'LightGCN')
+    table = csv_rows(root / 'metrics_summary.csv')
+    assert len(table) == len(datasets) * len(models)
+    for dataset in datasets:
+        for model in models:
+            summary, = [r for r in table if (r['dataset'], r['model']) == (dataset, model)]
+            assert int(summary['n_seeds']) == len(seeds)
+            runs = [read(root / 'runs' / dataset / model / f'seed_{s}' / 'result.json') for s in seeds]
+            for seed, r in zip(seeds, runs):
+                assert (r['dataset'], r['model'], r['seed']) == (dataset, model, seed)
+                assert r['epochs'] == len(r['history']) <= (1 if smoke else 12)
+                best = max(r['history'], key=lambda t: (t['dev_NDCG@10'], t['epoch']))
+                assert r['best_epoch'] == best['epoch']
+                for side in ('user', 'item'):
+                    assert len(r['spectrum'][side]['eigenvalues']) == 64
+            for metric in ('HR@10', 'NDCG@10', 'HR@20', 'NDCG@20'):
+                values = [r['test'][metric] for r in runs]
+                assert all(0 <= x <= 1 for x in values)
+                assert isclose(mean(values), float(summary[metric + '_mean']))
+                if not smoke:
+                    assert isclose(stdev(values), float(summary[metric + '_sd']))
+
+
+def compare_exports(folder, keys):
+    # 表格取自 CSV，选择记录取自 JSON。两份导出必须指向相同的运行。
+    rows = csv_rows(folder / 'test_summary.csv')
+    record = read(folder / 'summary.json')
+    key = lambda r: tuple(r[k] for k in keys)
+    expected = {key(r): r for r in record}
+    assert len(rows) == len(expected) == len(record)
+    assert set(map(key, rows)) == set(expected)
+    for row in rows:
+        for col, value in expected[key(row)].items():
+            if isinstance(value, (int, float)):
+                assert isclose(float(row[col]), value, abs_tol=1e-10), (key(row), col)
+            else:
+                assert row[col] == value
+
+
+def verify(root, scope):
+    if not __debug__:
+        raise RuntimeError('请关闭 Python 的 -O 优化再核验。')
+    print('读取', root, flush=True)
+    verify_initial(root, scope == 'smoke')
+    if scope == 'smoke':
+        print('Grocery 上的四个模型各完成一轮。仅检查流程，不用来报告成绩。')
+        return
+    verify_course(root)
+    compare_exports(root / 'extension', ('dataset', 'family', 'track'))
+    # 图 2 读取逐种子 CSV，另与模型输出逐项比较。
+    runs = csv_rows(root / 'extension' / 'test_by_seed.csv')
+    keys = {(row['dataset'], row['family'], row['track'], int(row['seed'])) for row in runs}
+    assert len(keys) == len(runs) == 48
+    for row in runs:
+        folder = root / 'extension' / 'runs' / row['dataset'] / row['config_id']
+        actual = read(folder / ('seed_' + row['seed']) / 'evaluation.json')
+        scorer = 'dot' if row['track'] == 'dot' else actual['selected_scorer']
+        assert row['scorer'] == scorer
+        assert isclose(float(row['full_NDCG@10']), actual['test'][scorer]['full']['NDCG@10'])
+    for r in read(root / 'extension' / 'summary.json'):
+        if r['family'] == 'nCLG':
+            print(r['dataset'], r['scorer'], '全物品 NDCG@10', round(r['full_NDCG@10_mean'], 5))
+    if scope == 'all':
+        verify_beauty(root)
+        verify_adaptive(root)
+        compare_exports(root / 'beauty_benchmark', ('family', 'track'))
+        compare_exports(root / 'adaptive_fusion', ('dataset', 'method', 'group'))
+        print('已核验 Beauty 对照、线性模型及三个数据集的融合。')
+    print('逐次成绩、选参记录和汇总一致。')
 
 
 if __name__ == '__main__':
-    import argparse
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--report', type=Path, default=ROOT / '期末作业报告-nCLG改进版.docx')
-    parser.add_argument('--submission', type=Path, default=ROOT / '期末作业改进版-待补组号与姓名.zip')
+    parser.add_argument('--source', type=Path, required=True)
+    parser.add_argument('--scope', choices=('smoke', 'course', 'all'), required=True)
     args = parser.parse_args()
-    verify_course()
-    verify_beauty()
-    verify_adaptive()
-    pack(args.report, args.submission)
+    verify(args.source, args.scope)

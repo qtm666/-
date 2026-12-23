@@ -1,4 +1,4 @@
-"""Validation-only tuning, locked three-seed evaluation, and full-catalog ranking."""
+"""课程数据的验证选参、打分对照和全物品排序。"""
 import argparse
 import csv
 from dataclasses import dataclass
@@ -7,7 +7,7 @@ import logging
 from pathlib import Path
 from statistics import mean, stdev
 
-from run_experiments import (BaseReader, BaseRunner, DATASETS, DirectAU, FRAMEWORK,
+from run_experiments import (BaseReader, BaseRunner, DATASETS, DirectAU, DATA_ROOT,
                              LightGCN, NCLG, ROOT, StudyRunner, encode_all, np,
                              spectrum, torch, utils)
 import scipy.sparse as sp
@@ -16,7 +16,7 @@ from models.general.HybridCF import HybridCF
 from models.general.NCLG import threshold_graphs
 
 
-OUT = ROOT / 'results' / 'extension'
+OUT = ROOT / 'runs' / 'manual' / 'extension'
 PILOT_SEED = 17
 FINAL_SEEDS = (17, 29, 43)
 TOPKS = (10, 20)
@@ -89,7 +89,7 @@ class Data:
     def __init__(self, name, device, folder=None):
         self.name, self.device = name, device
         dataset = DATASETS[name] if folder is None else folder
-        self.corpus = BaseReader(argparse.Namespace(dataset=dataset, path=str(FRAMEWORK / 'data'), sep='\t'))
+        self.corpus = BaseReader(argparse.Namespace(dataset=dataset, path=str(DATA_ROOT), sep='\t'))
         train = self.corpus.data_df['train']
         self.ratings = sp.csr_matrix((np.ones(len(train), dtype=np.float32),
                                       (train.user_id.to_numpy(), train.item_id.to_numpy())),
@@ -119,7 +119,7 @@ class Data:
             cooc = (self.ratings.T @ self.ratings).toarray()
             np.fill_diagonal(cooc, 0)
             freq = np.sqrt(np.maximum(self.freq, 1))
-            # Cosine association of item columns with low-support shrinkage.
+            # 共享用户少的物品对更可能偶然重合，用 c/(c+10) 降低其权重。
             cooc *= cooc / (cooc + 10)
             cooc /= freq[:, None]
             cooc /= freq[None, :]
@@ -131,7 +131,7 @@ class Data:
         if phase not in self.scoring_cache:
             frame = self.corpus.data_df[phase]
             ids, inverse = np.unique(frame.user_id.to_numpy(), return_inverse=True)
-            # IDs are converted from ReChorus's one-based catalog to matrix columns.
+            # 框架把 0 留给填充。物品编号从 1 开始，分数矩阵列号从 0 开始。
             targets = frame.item_id.to_numpy() - 1
             candidates = np.column_stack((targets, np.asarray(frame.neg_items.to_list()) - 1))
             self.scoring_cache[phase] = {
@@ -171,6 +171,7 @@ def catalog_metrics(scores, relevance):
     for k in TOPKS:
         count = hits[:, :k].sum(dim=1)
         dcg = (hits[:, :k] * discounts[:k]).sum(dim=1)
+        # 理想榜单把全部目标排在前面，最多取前 k 个。
         ideal = discounts.cumsum(0)[total.clamp(max=k) - 1]
         results[f'HR@{k}'] = count.gt(0).float().mean().item()
         results[f'Recall@{k}'] = (count / total).mean().item()
@@ -285,7 +286,7 @@ def run_pilot(data):
 
 
 def choose(trials):
-    """Select training on validation dot scores, then choose a scoring rule."""
+    """先按验证集内积成绩选训练参数，再固定模型选择打分规则。"""
     best = {}
     for family in FAMILIES:
         candidates = [key for key in trials if CONFIGS[key].family == family]
@@ -299,7 +300,7 @@ def choose(trials):
 
 
 def run_final(data, selected):
-    # Also evaluate the original method on the same split and full-catalog protocol.
+    # 额外保留原始配置的全物品结果，保证候选范围相同。
     settings = [(family, spec['config_id'], spec['scorer']) for family, spec in selected.items()]
     for family, key, selection in settings:
         for seed in FINAL_SEEDS:
